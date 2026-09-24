@@ -350,7 +350,7 @@ class FaultRocktypes:
             "faults": {
                 "rank": [1],
                 "legend": gmf1,
-                "direction": {f:None for f in gmf1.keys()},
+                "direction": {f:self.fault_dir[gmf1[f]] for f in gmf1.keys() if gmf1[f]},
                 "color": {rt[:1]: None for rt, fs in self.rocktype_faults.items() if len(fs)==1},
             },
             "intersections": {
@@ -360,6 +360,20 @@ class FaultRocktypes:
                     rt, warn=False) for rt in self.rocktype_faults.keys()},
             },
         }
+
+        # sometimes rank 1 name isn't a specific fault, combined with rank 2
+        # becomes combination of 3 or more faults
+        for rt in self.rocktype_faults:
+            if rt[0] not in gmf_fault['faults']['legend']:
+                gmf_fault['faults']['legend'][rt[0]] = 'Combo of 3+ faults'
+                gmf_fault['faults']['color'][rt[0]] = None
+                gmf_fault['faults']['direction'][rt[0]] = None
+
+        colors = default_discrete_colors(len(gmf_fault['faults']['color']))
+        for f, c in zip(gmf_fault['faults']['color'], colors):
+            gmf_fault['faults']['color'][f] = c
+
+
         return gmf_fault
 
     def export_gmf_convention(self, rank=[1, 2]):
