@@ -213,5 +213,8 @@ Publish to PyPI:
 
 ```console
 hatch build
-hatch publish dist/*
+hatch publish -u __token__ -a pypi-<token>
 ```
+
+`hatch publish` will prompt for user and password.  Use `__token__` as user, and then paste the whole token including the first part `pypi-` as password.  This will be cached by hatch automatically.
+
