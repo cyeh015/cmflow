@@ -588,10 +588,11 @@ class LeapfrogGM(object):
         # sort the dict for nicer output
         rocktype_litho_index = dict(sorted(rocktype_litho_index.items()))
 
-        # GMF contents for _dict_rocktype.json
+        # GMF contents for _dict_rocktype.json, without the reserved '0' (ignored
+        # lithologies): model_to_xlsx_litho_v2() would match it to '0ATM1' and fail
         gmf_litho = {
             "rank": [0],
-            "legend": rocktype_litho_index,
+            "legend": {c: n for c, n in rocktype_litho_index.items() if c != '0'},
         }
 
         if report:
