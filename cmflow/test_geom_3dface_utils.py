@@ -25,6 +25,56 @@ class TestFace(unittest.TestCase):
             [(p0.name, p1.name) for p0,p1 in fault.triangles[0].edges()],
             [('10', '9'), ('10', '8'), ('9', '8')])
 
+class TestReadObj(unittest.TestCase):
+    """ Wavefront .obj files """
+    def read(self, text):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            fname = os.path.join(d, 'GM - F1.obj')
+            with open(fname, 'w') as f:
+                f.write(text)
+            fault = Face3D()
+            fault.read(fname)
+        return fault
+
+    def names(self, fault):
+        return [[p.name for p in t.points] for t in fault.triangles]
+
+    def test_same_as_ts(self):
+        ts = Face3D()
+        ts.read(os.path.join(__location__, 'test_geom_3dface_utils_ex.ts'))
+        index = {n: i for i, n in enumerate(ts.points, 1)}
+        obj = self.read('\n'.join(
+            ['v %r %r %r' % tuple(p.co) for p in ts.points.values()] +
+            ['f %i %i %i' % tuple(index[p.name] for p in t.points) for t in ts.triangles]))
+        self.assertEqual([p.co for p in obj.points.values()],
+                         [p.co for p in ts.points.values()])
+        self.assertEqual([t.index for t in obj.triangles], [t.index for t in ts.triangles])
+        z = sum(p.co[2] for p in ts.points.values()) / len(ts.points)
+        for face in (ts, obj):
+            face.set_cutting_plane((0., 0., z), (0., 0., 1.))
+        self.assertTrue(ts.search_lines())
+        self.assertEqual(obj.search_lines(), ts.search_lines())
+        self.assertEqual(obj.search_line(), ts.search_line())
+
+    def test_format_variations(self):
+        v = 'v 0 0 0\nv 1 0 0\nv 1 1 0 1.0\nv 0 1 0\n'
+        fault = self.read('# comment\nmtllib a.mtl\no F1\n' + v + 'vn 0 0 1\nvt 0 0\n'
+                          'f 1/1/1 2//1 3/1\nf -4 -2 -1 # comment\n')
+        self.assertEqual(self.names(fault), [['1', '2', '3'], ['1', '3', '4']])
+        self.assertEqual(fault.points['3'].co, [1., 1., 0.])
+        self.assertEqual(fault.points['1'].in_triangles, fault.triangles)
+        self.assertEqual(repr(fault), 'GM - F1 - TSurf with 4 points and 2 triangles')
+        # quad is split
+        self.assertEqual(self.names(self.read(v + 'f 1 2 3 4')),
+                         [['1', '2', '3'], ['1', '3', '4']])
+
+    def test_invalid(self):
+        v = 'v 0 0 0\nv 1 0 0\nv 1 1 0\n'
+        for bad in ['', v, v + 'f 1 2 4', v + 'f 0 1 2', v + 'f 1 2', 'v 0 0\n']:
+            with self.assertRaises(ValueError):
+                self.read(bad)
+
 class TestTriangles(unittest.TestCase):
     """docstring for TestTriangles"""
 

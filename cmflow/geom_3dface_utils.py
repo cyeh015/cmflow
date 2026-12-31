@@ -162,11 +162,68 @@ class Face3D(object):
         return len(self.triangles)
 
     def read(self, filename):
+        """ load surface from a GOCAD TSurf (.ts) or Wavefront (.obj) file """
+        if str(filename).lower().endswith('.obj'):
+            self._read_obj(filename)
+        else:
+            self._read_ts(filename)
+
+    def _read_obj(self, filename):
+        """ Wavefront .obj, eg. mesh exported by Leapfrog
+
+        Only vertices (v) and faces (f) are used, everything else (normals,
+        textures, materials, groups etc.) is ignored.  Coordinates are used as
+        they are, z is expected to be the elevation.  Points are named '1', '2',
+        ... in file order, the same as in a .ts file.
+        """
+        import os.path
+        points, triangles = [], []
+        with open(filename, 'r', errors='replace') as f:
+            for line_no, line in enumerate(f, 1):
+                c = line.split('#')[0].split()
+                if not c or c[0] not in ('v', 'f'):
+                    continue
+                try:
+                    if c[0] == 'v':
+                        x, y, z = [float(v) for v in c[1:4]]
+                        points.append(Point(str(len(points) + 1), [x, y, z]))
+                    else:
+                        corners = []
+                        for v in c[1:]:
+                            # each can be v, v/vt, v//vn or v/vt/vn
+                            i = int(v.split('/')[0])
+                            if i < 0:
+                                # relative to the latest vertex
+                                i += len(points) + 1
+                            if not 1 <= i <= len(points):
+                                raise ValueError('vertex %s does not exist' % v)
+                            corners.append(points[i - 1])
+                        if len(corners) < 3:
+                            raise ValueError('face needs at least 3 vertices')
+                        # split into triangles if face has more than 3 corners
+                        for p1, p2 in zip(corners[1:-1], corners[2:]):
+                            triangles.append(Triangle([corners[0], p1, p2]))
+                except ValueError as e:
+                    raise ValueError("Invalid .obj file, line %i '%s': %s" % (
+                        line_no, line.strip(), e))
+        if not triangles:
+            raise ValueError('No faces found in .obj file.')
+
+        self.header['name'] = os.path.splitext(os.path.basename(filename))[0]
+        self.points = {p.name: p for p in points}
+        self.triangles = triangles
+        for i, tri in enumerate(triangles):
+            tri.index = i
+            # add back references
+            for p in tri.points:
+                p.in_triangles.append(tri)
+
+    def _read_ts(self, filename):
         # TODO: implement full support, see http://paulbourke.net/dataformats/gocad/gocad.pdf
         with open(filename, 'r') as f:
             first_line = f.readline()
             if not first_line.startswith("GOCAD TSurf 1"):
-                raise ValueError("File type not supported, need .ts file starts with 'GOCAD TSurf 1'.")
+                raise ValueError("File type not supported, need .obj file, or .ts file starts with 'GOCAD TSurf 1'.")
             done = False
             for line in f:
                 if line.startswith('HEADER'):

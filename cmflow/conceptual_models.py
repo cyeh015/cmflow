@@ -1015,7 +1015,7 @@ class CM_Prism(CM):
 
 
 class CM_Faults(CM):
-    """ Conceptual Model of faults as 3D surface (Face3D *.ts objects)
+    """ Conceptual Model of faults as 3D surface (Face3D objects, from *.ts or *.obj)
 
     NOTE this simplements the simple way of getting blocks crossed by faults.
     Instead of 3D Face cutting across 3D blocks/elements, I simply let 3D Face
@@ -1039,7 +1039,7 @@ class CM_Faults(CM):
         if faults is None:
             pass
         elif isinstance(faults, list):
-            # a list of *.ts files to load
+            # a list of *.ts or *.obj files to load
             for filename in faults:
                 fault = Face3D()
                 fault.read(filename)
