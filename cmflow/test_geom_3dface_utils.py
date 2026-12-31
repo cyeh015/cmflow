@@ -88,6 +88,66 @@ class TestLineIntersectPlane(unittest.TestCase):
                 in_segment=False, check_on_plane=True),
             None)
 
+def make_face(points, triangles):
+    face = Face3D()
+    face.points = {n: Point(n, list(co)) for n, co in points.items()}
+    for i, names in enumerate(triangles):
+        tri = Triangle([face.points[n] for n in names])
+        tri.index = i
+        face.triangles.append(tri)
+        for n in names:
+            face.points[n].in_triangles.append(tri)
+    return face
+
+class TestSearchLines(unittest.TestCase):
+    def lines_at(self, face, z):
+        face.set_cutting_plane((0.0, 0.0, z), (0.0, 0.0, 1.0))
+        return face.search_lines()
+
+    def test_separate_pieces(self):
+        """ two vertical panels, not connected, with one deeper than the other """
+        face = make_face({
+            'a': (0., 0., 0.), 'b': (10., 0., 0.), 'c': (10., 0., 10.), 'd': (0., 0., 10.),
+            'e': (20., 0., -10.), 'f': (30., 0., -10.), 'g': (30., 0., 10.), 'h': (20., 0., 10.),
+            }, ['abc', 'acd', 'efg', 'egh'])
+        # 5.0 crosses edges only
+        lines = self.lines_at(face, 5.0)
+        self.assertEqual(sorted(sorted([l[0][0], l[-1][0]]) for l in lines),
+                         [[0., 10.], [20., 30.]])
+        self.assertEqual([len(l) for l in lines], [3, 3])
+        # original only gets one of them
+        self.assertEqual(len(face.search_line()), 3)
+        # 0.0 lies on bottom edge of the first panel
+        self.assertEqual(len(self.lines_at(face, 0.0)), 2)
+        self.assertEqual(len(self.lines_at(face, -5.0)), 1)
+        self.assertEqual(self.lines_at(face, 50.0), [])
+
+    def test_through_corners(self):
+        """ plane goes along an edge shared by two triangles """
+        face = make_face({
+            'a': (0., 0., 0.), 'b': (10., 0., 0.), 'c': (5., 0., 10.), 'd': (5., 0., -10.),
+            }, ['abc', 'abd'])
+        lines = self.lines_at(face, 0.0)
+        self.assertEqual([sorted(l) for l in lines], [[[0., 0., 0.], [10., 0., 0.]]])
+
+    def test_closed_loop(self):
+        face = make_face({
+            'a': (0., 0., 0.), 'b': (10., 0., 0.), 'c': (0., 10., 0.), 't': (3., 3., 10.),
+            }, ['abt', 'bct', 'cat'])
+        lines = self.lines_at(face, 5.0)
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(len(lines[0]), 4)
+        self.assertEqual(lines[0][0], lines[0][-1])
+
+    def test_branches(self):
+        """ three panels sharing one vertical edge, nothing should be lost """
+        face = make_face({
+            'a': (0., 0., 0.), 'b': (0., 0., 10.),
+            'p': (10., 0., 5.), 'q': (-10., 0., 5.), 'r': (0., 10., 5.),
+            }, ['abp', 'abq', 'abr'])
+        lines = self.lines_at(face, 4.0)
+        self.assertEqual(len(lines), 3)
+
 class TestFaultFullCase(unittest.TestCase):
     def test_heavy_real_case(self):
         """
@@ -96,13 +156,13 @@ class TestFaultFullCase(unittest.TestCase):
         """
         fault = Face3D()
         fault.read(os.path.join(__location__, 'test_geom_3dface_utils_ex.ts'))
-        print fault
+        print(fault)
 
         from mulgrids import mulgrid
         geo = mulgrid(os.path.join(__location__, 'test_geom_3dface_utils_geom.dat'))
 
         for lay in geo.layerlist:
-            print '----- layer:', lay.name, lay.centre
+            print('----- layer:', lay.name, lay.centre)
             fault.set_cutting_plane((0.0,0.0,lay.centre), (0.0,0.0,1.0))
             line = [fault.search_line()]
 

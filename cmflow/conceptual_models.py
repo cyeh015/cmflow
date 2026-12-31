@@ -5,7 +5,7 @@ import numpy as np
 
 # for blocky CM
 from shapely.geometry import Polygon
-from shapely.geometry import LineString
+from shapely.geometry import LineString, MultiLineString
 
 # for faults CM
 from cmflow.geom_3dface_utils import Face3D
@@ -1112,13 +1112,13 @@ class CM_Faults(CM):
             for fi,fname in enumerate(self.zones):
                 fault = self.fault[fname]
                 fault.set_cutting_plane((0.0,0.0,z), (0.0,0.0,1.0))
-                pts = fault.search_line()
-                if len(pts) < 2:
-                    # not enough points to construct LineString, layer not
-                    # cutting through the fault Face
+                # fault can cross a layer in several separate pieces
+                lines = fault.search_lines()
+                if not lines:
+                    # layer not cutting through the fault Face
                     print("    skipping layer %i '%s' with fault '%s'" % (jj, lay.name, fname))
                     continue
-                line = LineString([tuple(pt[:2]) for pt in pts])
+                line = MultiLineString([[tuple(pt[:2]) for pt in pts] for pts in lines])
                 if self.dilation is not None:
                     line = line.buffer(self.dilation)
                     for ii in col_idx.intersection(line.bounds):

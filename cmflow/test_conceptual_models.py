@@ -207,6 +207,30 @@ class TestBMStats(unittest.TestCase):
         self.assertEqual(list(bm5.cellstats[b1]), [0., 0., 0.])
         self.assertEqual(list(bm5.cellstats[b2]), [0., 0., 0.])
 
+class TestCMFaults(unittest.TestCase):
+    def test_separate_pieces(self):
+        """ blocks crossed by every piece of a fault should be found """
+        from cmflow.geom_3dface_utils import Face3D, Point, Triangle
+        geo = mulgrid().rectangular([10.]*5, [10.], [10.]*2, atmos_type=2)
+        fault = Face3D()
+        # vertical panels in columns 1 and 4, only the latter reaches layer 2
+        for x0, bottom in [(1., -9.), (31., -19.)]:
+            pts = [Point('%s-%i' % (x0, i), co) for i, co in enumerate([
+                [x0, 5., bottom], [x0+8., 5., bottom], [x0+8., 5., 1.], [x0, 5., 1.]])]
+            for p in pts:
+                fault.points[p.name] = p
+            for ijk in [(0,1,2), (0,2,3)]:
+                tri = Triangle([pts[i] for i in ijk])
+                tri.index = len(fault.triangles)
+                fault.triangles.append(tri)
+                for p in tri.points:
+                    p.in_triangles.append(tri)
+        expected = [1,0,0,1,0, 0,0,0,1,0]
+        for dilation in [None, 1.0]:
+            stats, zones = CM_Faults({'f': fault}, dilation).populate_model(geo)
+            self.assertEqual(zones, ['f'])
+            self.assertEqual([int(v > 0.0) for v in stats[:,0]], expected)
+
 class TestCMBlocky(unittest.TestCase):
     def setUp(self):
         cm_geo = mulgrid().rectangular(

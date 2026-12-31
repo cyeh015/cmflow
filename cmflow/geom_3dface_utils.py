@@ -263,6 +263,52 @@ class Face3D(object):
         return line
         # print '\n'.join([('%.2f, %.2f, %.2f' % tuple(coo)) for coo in line])
 
+    def search_lines(self):
+        """ return all lines where the face meets the cutting plane
+
+        set_cutting_plane() must be called first.  Unlike search_line(), which
+        follows only one connected line, this returns a list of every separate
+        line, each a list of [x, y, z].  Lines are split where they branch, and a
+        closed loop ends with its starting point.  List is empty if the face does
+        not cross the plane.
+        """
+        coords = {} # node key -> [x, y, z]
+        links = {}  # node key -> keys of connected nodes, dict used as ordered set
+        for isect in self.cached_tri_intersections:
+            # only triangles with exactly two intersections contribute a segment,
+            # each can be at a corner (Point) or across an edge (tuple of Points)
+            if sum(isect['itype']) != 2:
+                continue
+            ends = [(p, p.co) for p in isect['corners']]
+            # an edge can be in either direction, depending on the triangle
+            ends += [(frozenset(edge), co) for edge, co in isect['crosses'].items()]
+            (a, co_a), (b, co_b) = ends
+            coords.setdefault(a, co_a)
+            coords.setdefault(b, co_b)
+            links.setdefault(a, {})[b] = True
+            links.setdefault(b, {})[a] = True
+
+        def walk(start):
+            """ follow (and use up) links from start until line ends or branches """
+            line, cur = [start], start
+            while links[cur]:
+                nxt = next(iter(links[cur]))
+                del links[cur][nxt]
+                del links[nxt][cur]
+                line.append(nxt)
+                cur = nxt
+                if cur in junctions:
+                    break
+            return [list(coords[k]) for k in line]
+
+        junctions = set(k for k, nbs in links.items() if len(nbs) != 2)
+        lines = []
+        # open lines first, starting from their ends, what's left are closed loops
+        for k in [k for k in links if k in junctions] + list(links):
+            while links[k]:
+                lines.append(walk(k))
+        return lines
+
     def _traverse_one_way(self, cur_tri, cur_ep, cur_ep_corner2):
         """ Note that 'cur_ep_corner2' is for special cases where the starting
         triangle has intersection of type (2,0) and finding neighbours using
